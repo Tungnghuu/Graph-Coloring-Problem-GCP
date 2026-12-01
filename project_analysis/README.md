@@ -1,132 +1,86 @@
-# Phân tích thực nghiệm GCP
+# GCP Experiment Analysis
 
-Pipeline bao gồm tiền xử lý, coverage/configuration, phần 1 (encoding), 2A
-(search), 2B (backend), phần 3 (k-sweep), membership. Thư mục này chỉ giữ các script tạo hình và bảng.
+## Aim
 
-## Chạy và kiểm chứng
+Starting from the experiment result files in `results/`, produce:
 
-Từ thư mục gốc:
+1. **Figures** comparing the encodings (SAT, POP, POHP), the search methods
+   (Incremental, Repeated, Binary) and the solvers (adding Gurobi ILP, CPLEX MIP, CPLEX CP).
+2. **Three LaTeX tables** for the report: runtime, formula size, and bounds with proof of optimality.
+
+## Files in run order
+
+| Step | File | What it does | Output |
+|---|---|---|---|
+| 0 | `run_all.py` | Runs every step below, in order. | — |
+| 1 | `01_preprocess.py` | Reads every CSV in `results/`, matches it to its graph in `data/`, and works out each run's lower bound (LB), upper bound (UB), optimality status and timings. A solver call longer than `HARD_LIMIT` seconds counts as a timeout. | `processed/summary_runs.csv`, `processed/k_sweep.csv` |
+| 2 | `02_part1_encodings.py` | **Part 1:** compares the 3 encodings SAT, POP and POHP under one search method (Repeated by default). | `p1_*` figures |
+| 3 | `03_part2a_sat_methods.py` | **Part 2A:** for each encoding, compares the 3 search methods. | `p2a_*` figures |
+| 4 | `04_part2b_solver_families.py` | **Part 2B:** for each search method, compares the encodings and solvers. | `p2b_*` figures |
+| 5 | `05_part3_k_sweep.py` | **Part 3:** solve time for each color count k (one graph per size group). | `p3_*` figures |
+| 6 | `export_latex_tables.py` | Builds the 3 LaTeX tables from `summary_runs.csv`. | `outputs/tables/*.tex` |
+
+Helper files (not run directly):
+
+- `analysis_core.py`: folder paths, CSV reading/writing, filtering out broken runs.
+- `reports_common.py`: shared plotting code (box plots, timeout heatmaps, performance profiles, saving figures).
+
+### Figures produced
+
+| Part | Figure | Shows |
+|---|---|---|
+| 1 | `p1_encoding_time`, `p1_solving_time` | Encoding / solving time by graph group |
+| 1 | `p1_timeout_rate` | Timeout rate by graph group |
+| 1 | `p1_variables`, `p1_clauses` | Formula size against number of vertices |
+| 1 | `p1_runtime_by_graph` | Total time of each graph across the 3 encodings |
+| 2A | `p2a_total_time`, `p2a_timeout_rate` | Runtime and timeout rate of each search method |
+| 2A | `p2a_best_colors` | Best color count found on each graph |
+| 2A | `p2a_attempts_vs_runtime` | Number of k attempts against runtime |
+| 2B | `p2b_total_time`, `p2b_timeout_rate` | Runtime and timeout rate of each solver |
+| 2B | `p2b_solution_outcomes` | Share of runs that are optimal / best observed / feasible / unknown |
+| 2B | `p2b_performance_profile` | Share of cases solved within x times the fastest runtime |
+| 2B | `p2b_optimality_gap` | Gap (UB − LB) / UB for solutions not proven optimal |
+| 3 | `p3_runtime_by_k` | Runtime by k: one combined figure plus one per graph |
+
+### The three LaTeX tables
+
+| Table | Contents |
+|---|---|
+| `table1_runtime.tex` | Median encode / solve / total time, timeouts and valid solutions per encoding |
+| `table2_formula_size.tex` | Variables and clauses (median [min–max]) at k = greedy upper bound |
+| `table3_bounds_proof.tex` | UB, LB and proof status for every graph and encoding |
+
+## How to use
+
+From the repository root:
 
 ```sh
 python -m pip install -r requirements.txt
-python -m project_analysis.run_all --exploratory
+
+# Build every figure and the 3 tables (about 30 seconds)
+python -m project_analysis.run_all
+
+# Rebuild only the 3 tables (uses the existing processed/summary_runs.csv)
+python -m project_analysis.export_latex_tables
 ```
 
-Có thể đặt `MPLCONFIGDIR=/tmp/gcp-mpl XDG_CACHE_HOME=/tmp/gcp-cache` khi HOME
-không ghi được.
+There are no command-line options. To change a setting, edit the `CONFIG` block at the top of the file:
 
-```sh
-python project_analysis/run_all.py \
-  --source results --data data --output project_analysis \
-  --part1-method Repeated --sat-encoding POHP --exploratory
-```
+| File | Settings |
+|---|---|
+| `analysis_core.py` | `RESULT_DIRS`, `DATA_DIR`, `PROCESSED_DIR`, `FIGURES_DIR`, `LATEX_DIR` |
+| `run_all.py` | `PART1_METHOD` (search method used in Part 1) |
+| `01_preprocess.py` | `HARD_LIMIT` (seconds allowed per solver call) |
+| `reports_common.py` | `SAT`, `BACKENDS`, `GRAPH_GROUP_ORDER`, `FIGURE_DPI` |
+| `03_part2a_sat_methods.py`, `04_part2b_solver_families.py` | `METHODS` |
+| `export_latex_tables.py` | `OUTPUT`, `METHOD` |
 
-`--source` có thể lặp. `--output` là gốc chứa `processed/` và `outputs/`.
-Không đọc các thư mục validation/reviewed tự động. Pipeline không chạy benchmark.
-Các script 01–06 vẫn chạy riêng được với vị trí mặc định.
+## Notes
 
-## Quy tắc dữ liệu
-
-- CSV tìm sắc số được gom theo file run, graph identity gồm bucket/path, method,
-  encoding, solver, configuration. CSV k-sweep được tách riêng.
-- Run manifest `.meta.json` v2 lưu run ID, thời điểm UTC, môi trường, phiên bản,
-  giới hạn, tham số, fingerprint mã nguồn, cận và lý do kết thúc.
-- Cấu hình chỉ được đánh dấu verified khi có manifest v2 đủ trường. So sánh chính
-  giữ cùng môi trường, implementation, giới hạn, symmetry setting và cận đầu;
-  phần 1/2A còn giữ cùng SAT solver. Không lấy môi trường máy hiện tại gán cho CSV cũ.
-- Các run cùng cấu hình bị lặp được giữ trong inventory nhưng loại khỏi xếp hạng
-  vì chưa có quy ước ghép lần lặp. Không chọn lần nhanh nhất hay cộng các lần chạy.
-- UB lấy từ SAT đã validate hoặc incumbent có số màu và validation rõ ràng.
-  LB lấy từ initial/final certified bound và UNSAT+1; fallback 1 cho graph không rỗng.
-  Optimal chỉ khi UB=LB; cận mâu thuẫn không dùng để so sánh. Không lấy k tại dòng
-  timeout làm incumbent từ một cờ validation có thể thuộc nghiệm trước.
-- `Completed`: kết thúc search có manifest, hoặc legacy có bằng chứng tối ưu.
-  `Partial`: có attempt nhưng không biết kết thúc/không kết luận.
-  `Timeout`: có timeout quan sát được; vẫn có thể feasible/optimal.
-  `Missing`: header-only hoặc ca vắng trong expected manifest.
-  `Error`: lỗi được ghi, không đọc được hoặc không có attempt hợp lệ.
-  Các trạng thái completion là loại trừ nhau; proof độc lập với completion.
-- Không suy ra toàn bộ thí nghiệm dự kiến từ tích Descartes. `--expected` CSV
-  gồm graph_id, graph, group, method, encoding (có thể thêm backend/config_id)
-  giúp đếm các run hoàn toàn vắng. Không có expected manifest thì coverage chỉ
-  mô tả những file đã tìm thấy, không phải toàn bộ ca lẽ ra phải chạy.
-- Metric thiếu giữ trống; không đổi thành 0. Thiếu kích thước công thức không
-  làm mất bằng chứng nghiệm. Ghép đủ metric trước khi so sánh metric đó.
-
-## Thời gian và ngân sách
-
-`encoding_time`: tạo công thức/ràng buộc bổ sung.
-`setup_time`: với SAT, khởi tạo solver/nạp công thức; Incremental tính cả append.
-`solving_time`: với SAT, lời gọi solve (bao gồm quản lý timer); native là backend
-call, chưa tách hết overhead nội bộ nên setup để trống, không giả định bằng 0.
-`recorded_time`: tổng các thành phần đã ghi ở từng attempt, trống nếu thiếu dòng/giá trị.
-`total_time`: v2 dùng wall-clock đoạn search + chi phí bounds đo trước; legacy
-chỉ dùng recorded components và có `time_basis` phân biệt.
-
-Wall-clock v2 bắt đầu sau khi tạo metadata/header, kết thúc sau đóng solver và
-release encoding, trước ghi manifest cuối. Không bao gồm đọc graph, thu thập
-môi trường hay ghi manifest cuối; bao gồm log attempt và decode/validation.
-Cận được tính chung trước các encoding và phân bổ một lần cho mỗi run.
-Ngân sách toàn run áp dụng cho search, không bao gồm cận tính trước. Giới hạn
-encoding/solve là từng attempt. Hủy solver dựa trên khả năng backend; setup hay
-native cleanup có thể khiến wall-clock vượt ngân sách. Đây không phải hard
-process-kill deadline.
-
-`bounds_time` chỉ lấy dòng đầu; nếu dòng sau lặp giá trị dương, gắn lỗi và loại
-run khỏi so sánh thời gian. Attempts khác solver calls: encoding timeout chưa
-phải một lần gọi solver. Legacy không có cờ thì calls để trống.
-
-## Các phép so sánh
-
-- Phần 1 mặc định Repeated, cố định solver/config; hai chart variables/clauses
-  ghép cùng graph và first k. Đường theo n là median tại mỗi n; k giữa các graph
-  vẫn có thể khác, không phải đường độ phức tạp chỉ phụ thuộc n.
-- Phần 2A tách từng encoding, median attempts và calls riêng; chất lượng nghiệm
-  được xuất từng graph. Median số màu không phải thước đo thắng thua giữa graph.
-- Phần 2B chọn POHP trước khi xem kết quả, tách Repeated/Binary, có tập chung
-  bốn backend và giao từng cặp. Không đòi sáu cấu hình mới cho phép so sánh một cặp.
-- Runtime hoàn thành so sánh trên giao các run proven optimal có metric.
-  Counts/outcomes giữ cả timeout và feasible. Scatter attempts–time thể hiện
-  thời gian quan sát và đánh dấu timeout, không coi đó là time-to-solution.
-- Performance profile dùng proven optimal làm thành công; run không thành công
-  tương đương tỉ số vô hạn. Mẫu số gồm mọi ca ghép, kể cả tất cả backend thất bại.
-- Gap=(UB-LB)/UB cho feasible chưa tối ưu, gồm cả không timeout. Thiếu cận để trống.
-- Mặc định (hoặc `--exploratory`) phân tích dữ liệu lịch sử với nhãn rõ; chưa xác minh giới hạn,
-  môi trường, phiên bản và POP nên không dùng làm kết luận so sánh có kiểm soát.
-- Phần 3 có marker trạng thái từng graph, bảng vùng k, peak, SAT/UNSAT median,
-  biểu đồ chung và coverage Missing. Một graph mỗi bucket chỉ là khảo sát ban đầu.
-
-## POP và dữ liệu lịch sử
-
-POP mới dùng y[v,c] = (color(v)>c), core clauses (12a–d) và symmetry bound (13)
-trong [Faber et al., SAT 2024](https://drops.dagstuhl.de/entities/document/10.4230/LIPIcs.SAT.2024.12).
-Đây là biến thể core POP với vertex-index symmetry, không tuyên bố tái lập toàn
-bộ POP-S cùng mọi symmetry của bài báo. Decode/forbid-color hoạt động trực tiếp
-trên biến thứ tự. 
-CSV POP cũ không được đổi nhãn thành kết quả của implementation mới. Danh sách
-`rerun_needed.csv` nêu các run cần xác minh/chạy lại. Không thể khôi phục setup,
-wall-clock, bounds hoặc lý do dừng chính xác nếu log cũ không ghi.
-
-## Đầu ra và truy vết
-
-`processed/`: attempts, summary_runs, k_sweep, inventory, coverage,
-configurations, data_quality, rerun_needed, comparison_membership.
-
-`outputs/tables/`: CSV và LaTeX cho mọi bảng, bao gồm membership theo từng phép
-so sánh. `outputs/figures/`: PNG/PDF. Bảng LaTeX tổng hợp cho báo cáo
-(`output/tables/table1–3`) được tạo bằng `python -m project_analysis.export_latex_tables`.
-
-Xem `VERIFICATION.md` để đối chiếu kế hoạch với test. Các kết quả trước lần sửa
-được giữ riêng; chỉ các đầu ra của pipeline mới có các quy ước ở tài liệu này.
-
-## Chế độ mặc định và biểu đồ không đủ dữ liệu
-
-`python -m project_analysis.run_all` dùng dữ liệu hiện có, gắn nhãn exploratory
-cho các so sánh chưa xác minh cấu hình. Không tự suy đoán metadata hay hạ điều
-kiện chứng minh tối ưu để làm đầy biểu đồ. Dùng `--verified-only` nếu muốn chỉ
-so sánh các run có metadata đã xác minh.
-
-Không xuất ảnh thông báo trắng hoặc trục không có dữ liệu. Xem
-`outputs/figure_status.csv` để biết biểu đồ nào được tạo/bỏ qua và lý do. Mỗi lần
-chạy xóa hình và bảng cũ trong `outputs/` trước khi tạo lại.
-Dữ liệu CSV gốc không bị thay đổi.
+- Each run deletes the old figures and draws them again; the source CSVs in `results/` are never changed.
+- A figure without enough data is skipped, and the reason is printed to the screen.
+- The existing runs have no `.meta.json` file recording their settings, so all
+  runs are pooled as if they used the same settings. The results are an
+  exploratory comparison, not a fully controlled experiment.
+- A run counts as optimal only when UB = LB. "Best observed" just means the
+  lowest color count among the runs compared; it is not a proof of optimality.

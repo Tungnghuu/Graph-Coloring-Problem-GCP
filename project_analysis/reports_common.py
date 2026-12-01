@@ -1,26 +1,18 @@
 from collections import defaultdict
-from itertools import combinations
-from pathlib import Path
-import csv
-import statistics
+import textwrap
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
 if __package__:
-    from .analysis_core import ROOT, clean_runs, grouped, median, table, read_csv, write_csv, number
+    from .analysis_core import FIGURES_DIR, clean_runs, grouped
 else:
-    from analysis_core import ROOT, clean_runs, grouped, median, table, read_csv, write_csv, number
+    from analysis_core import FIGURES_DIR, clean_runs, grouped
 
-FIG = ROOT / 'outputs' / 'figures'
-TABLES = ROOT / 'outputs' / 'tables'
-SAT = ('SAT','POP','POHP')
-P2B_ENCODINGS=SAT
-P2B_METHODS=('Incremental','Repeated','Binary')
-BACKENDS=(*SAT,'Gurobi_ILP','CPLEX_MIP','CPLEX_CP')
-GRAPH_GROUP_ORDER=('100_or_less','250','500','750','1000','dense')
-
-FIGURE_STATUS = []
+SAT = ('SAT', 'POP', 'POHP')
+BACKENDS = (*SAT, 'Gurobi_ILP', 'CPLEX_MIP', 'CPLEX_CP')
+GRAPH_GROUP_ORDER = ('100_or_less', '250', '500', '750', '1000', 'dense')
+FIGURE_DPI = 160
 
 def graph_group_sort_key(group):
     try:
@@ -47,7 +39,7 @@ def has_plotted_data(fig):
     )
 
 def figure_presentation(name):
-    clean = name.replace('_exploratory', '')
+    clean = name
     metrics = {
         'encoding_time': ('encoding_time', 'Encoding time comparison'),
         'solving_time': ('solving_time', 'Solving time comparison'),
@@ -68,10 +60,7 @@ def figure_presentation(name):
         slug, title = metrics[metric]
         label = config + ' SAT' if part == 'p1' else config
         filename = f'{part}_{slug}_{config.lower()}'
-        if '_exploratory' not in name:
-            filename += '_verified'
-        notes = ['Historical data; configuration is unverified.' if '_exploratory' in name
-                 else 'Runs use verified configurations.']
+        notes = []
         if part in ('p1','p2a','p2b') and metric in ('encoding_time','solving_time','total_time','paired_time'):
             notes.append('Includes proven-optimal and best-observed runs; k may differ across encodings or methods.')
         elif metric in ('encoding_time', 'solving_time', 'total_time', 'paired_time'):
@@ -79,7 +68,7 @@ def figure_presentation(name):
         if metric in ('paired_time', 'best_colors'):
             notes.append('Shows at most 12 graph IDs; circle = proven optimal, x = not proven optimal.')
         if metric in ('num_variables', 'num_clauses'):
-            notes.append('First attempt, matched by graph and k; median at each vertex count; '
+            notes.append('Size at k = greedy upper bound, matched by graph and k; median at each vertex count; '
                          'encoding timeouts (size 0) excluded.')
             if metric == 'num_variables':
                 notes.append('SAT and POP both use n*k variables, so their lines coincide.')
@@ -128,8 +117,7 @@ def save(name):
     fig = plt.gcf()
     reason = getattr(fig, '_skip_reason', '')
     if not reason and not has_plotted_data(fig):
-        reason = 'No matched observations with the required metric; see membership tables.'
-    original_name = name
+        reason = 'No matched observations with the required metric.'
     original_title = ' / '.join(ax.get_title() for ax in fig.axes if ax.get_title())
     name, title, caption = figure_presentation(name)
     name = name.replace('/', '_').replace('\\', '_')
@@ -149,53 +137,20 @@ def save(name):
                     'feasible':'Feasible, not best observed',
                     'unknown':'Unknown',
                 }.get(value,value.replace(' timeout',' (timeout)')))
-    figure_status = {
-        'figure': name,
-        'comparison_id': original_name,
-        'status': 'skipped' if reason else 'created',
-        'title': title,
-        'caption': caption,
-        'comparison_notes': original_title,
-        'reason': reason,
-    }
-    FIGURE_STATUS.append(figure_status)
-    if not reason:
-        FIG.mkdir(parents=True, exist_ok=True)
-        import textwrap
+    if reason:
+        print(f'skipped figure {name}: {reason}')
+    else:
+        FIGURES_DIR.mkdir(parents=True, exist_ok=True)
         if caption:
             fig.text(.5, .015, textwrap.fill(caption, width=110), ha="center", va="bottom", fontsize=8)
         fig.tight_layout(rect=(0, .12 if caption else 0, 1, 1))
-        fig.savefig(FIG/(name+'.png'), dpi=160)
+        fig.savefig(FIGURES_DIR/(name+'.png'), dpi=FIGURE_DPI)
     plt.close(fig)
 
 def no_data(title):
     fig = plt.figure()
-    fig._skip_reason = 'Insufficient matched evidence; see coverage and membership tables.'
+    fig._skip_reason = 'Insufficient matched evidence.'
     plt.title(title)
-
-def write_figure_status():
-    write_csv(FIG.parent/'figure_status.csv', FIGURE_STATUS,
-              ['figure', 'comparison_id', 'status', 'title', 'caption', 'comparison_notes', 'reason'])
-
-def emit(name, headers, rows, caption):
-    table(name, headers, rows, caption, output=TABLES)
-
-def iqr(values):
-    measured_values = sorted(
-        value for value in values
-        if value is not None
-    )
-    if not measured_values:
-        return None
-    if len(measured_values) == 1:
-        return 0
-
-    quartiles = statistics.quantiles(
-        measured_values,
-        n=4,
-        method='inclusive',
-    )
-    return quartiles[2] - quartiles[0]
 
 def boxes(rows, category, value, title, name):
     cells = grouped(rows, category)
@@ -352,36 +307,22 @@ def select(
     key,
     cats,
     part,
-    name,
     predicate=lambda row: True,
     metric=None,
-    exploratory=False,
     extra=None,
     require_common=True,
 ):
-    eligible_rows = []
-    exclusion_reasons = {}
     clean_sources = {
         row['source']
         for row in clean_runs(runs)
     }
-
-    for row in runs:
-        reason = ''
-
-        if row[key] not in cats or not predicate(row):
-            reason = 'outside comparison scope'
-        elif row['source'] not in clean_sources:
-            reason = 'invalid, incomplete identity or ambiguous repeats'
-        elif not exploratory and not row['metadata_verified']:
-            reason = 'configuration not verified'
-        elif metric and row.get(metric) is None:
-            reason = 'metric missing'
-
-        if reason:
-            exclusion_reasons[row['source']] = reason
-        else:
-            eligible_rows.append(row)
+    eligible_rows = [
+        row for row in runs
+        if row[key] in cats
+        and predicate(row)
+        and row['source'] in clean_sources
+        and not (metric and row.get(metric) is None)
+    ]
 
     if extra:
         def grouping_key(row):
@@ -391,45 +332,8 @@ def select(
             return stratum(row, part)
 
     if require_common:
-        selected_rows = common(
-            eligible_rows,
-            key,
-            cats,
-            grouping_key,
-        )
-    else:
-        selected_rows = eligible_rows
-
-    included_sources = {
-        row['source']
-        for row in selected_rows
-    }
-    membership_rows = []
-
-    for row in runs:
-        if row['source'] in included_sources:
-            reason = ''
-        else:
-            reason = exclusion_reasons.get(
-                row['source'],
-                'unmatched or repeated stratum',
-            )
-
-        membership_rows.append([
-            row['source'],
-            row['graph_id'],
-            row['source'] in included_sources,
-            reason,
-        ])
-
-    emit(
-        name + '_membership',
-        ['Source', 'Graph', 'Included', 'Reason'],
-        membership_rows,
-        'Membership for ' + name
-        + '; unknown historical configurations are exploratory only.',
-    )
-    return selected_rows
+        return common(eligible_rows, key, cats, grouping_key)
+    return eligible_rows
 
 def paired(rows, key, cats, value, name, title, part):
     cases = grouped(

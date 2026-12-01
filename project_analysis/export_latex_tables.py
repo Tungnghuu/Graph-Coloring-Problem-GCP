@@ -1,11 +1,13 @@
-from pathlib import Path
-from .analysis_core import clean_runs, load_runs, median, pool_exploratory
-from .reports import SAT, best_observed_sources, common, stratum
+if __package__:
+    from .analysis_core import LATEX_DIR, clean_runs, load_runs, median, pool_exploratory
+    from .reports_common import GRAPH_GROUP_ORDER, SAT, best_observed_sources, common, stratum
+else:
+    from analysis_core import LATEX_DIR, clean_runs, load_runs, median, pool_exploratory
+    from reports_common import GRAPH_GROUP_ORDER, SAT, best_observed_sources, common, stratum
 
-ROOT = Path(__file__).resolve().parents[1]
-OUTPUT = ROOT / 'tables'
+OUTPUT = LATEX_DIR
 METHOD = 'Repeated'
-GROUP_ORDER = ('100_or_less', '250', '500', '750', '1000', 'dense')
+GROUP_ORDER = GRAPH_GROUP_ORDER
 
 LATEX_SPECIAL = {
     '\\': r'\textbackslash{}',
@@ -106,12 +108,12 @@ def formula_size_table(runs):
             and row.get('num_clauses') is not None
             and row['num_clauses'] > 0
         ]
+        # Both lists come from the same matched runs, so they cover the same graphs.
         data.append([
             encoding,
             len(variables),
             f'{fmt(median(variables))} [{fmt(min(variables))}--{fmt(max(variables))}]'
             if variables else '--',
-            len(clauses),
             f'{fmt(median(clauses))} [{fmt(min(clauses))}--{fmt(max(clauses))}]'
             if clauses else '--',
         ])
@@ -187,15 +189,15 @@ def longtable_file(filename, caption, label, headers, rows):
 
 def main():
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    runs = pool_exploratory(load_runs())
+    runs = pool_exploratory(load_runs())  # reads processed/summary_runs.csv
     rows = matched_rows(runs)
     table1 = runtime_table(rows)
     table2 = formula_size_table(runs)
     table3 = bounds_table(rows)
 
     table1_note = (
-        'P1, Repeated method. Timing medians use matched proven-optimal or '
-        'best-observed runs; k may differ. Historical configurations are unverified.'
+        'Repeated search. Timing medians use matched proven-optimal or '
+        'best-observed runs on graphs matched across all three encodings; k may differ.'
     )
     tabular_file(
         'table1_runtime.tex',
@@ -210,20 +212,20 @@ def main():
     )
     tabular_file(
         'table2_formula_size.tex',
-        'Formula sizes at the first recorded k; zero-size records are excluded.',
+        'Formula sizes at k equal to the greedy upper bound, matched by graph; encoding timeouts are excluded.',
         'formula-size',
-        'lrlrl',
+        'lrll',
         [
-            'Encoding', 'Variables n', 'Variables median [min--max]',
-            'Clauses n', 'Clauses median [min--max]',
+            'Encoding', 'Graphs', 'Variables median [min--max]',
+            'Clauses median [min--max]',
         ],
         table2,
     )
     longtable_file(
         'table3_bounds_proof.tex',
-        'Best valid upper bound, lower bound, and proof status per graph and encoding. Lower bound = clique bound used by the benchmark (recomputed for runs without a manifest), raised by any UNSAT result.',
+        'Best valid upper bound, lower bound, and proof status per graph and encoding. Lower bound = clique bound computed before solving, raised by any UNSAT result.',
         'bounds-proof',
-        ['Graph', 'Encoding', 'Best UB', 'Recorded LB', 'Proof status'],
+        ['Graph', 'Encoding', 'Best UB', 'LB', 'Proof status'],
         table3,
     )
     print(f'Wrote 3 LaTeX tables ({len(table1)} encodings, {len(table3)} graph-encoding rows) to {OUTPUT}.')
