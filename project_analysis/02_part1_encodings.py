@@ -1,15 +1,8 @@
-if __package__:
-    from .analysis_core import grouped, median
-    from .reports_common import (
-        SAT, best_observed_sources, boxes, common, heat, paired, plt, save,
-        select, stratum,
-    )
-else:
-    from analysis_core import grouped, median
-    from reports_common import (
-        SAT, best_observed_sources, boxes, common, heat, paired, plt, save,
-        select, stratum,
-    )
+from analysis_core import grouped, median
+from reports_common import (
+    SAT, best_observed_sources, boxes, common, heat,
+    is_proven_or_best_observed, paired, plt, save, select, stratum,
+)
 
 def part1(runs, method):
     tag = 'p1_' + method
@@ -28,7 +21,7 @@ def part1(runs, method):
     def is_optimal_or_best_observed(row):
         return (
             row['method'] == method
-            and (row['proof'] == 'optimal' or row['source'] in best_sources)
+            and is_proven_or_best_observed(row, best_sources)
         )
 
     for metric in ('encoding_time', 'solving_time'):

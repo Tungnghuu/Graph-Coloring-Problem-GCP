@@ -4,13 +4,12 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
-if __package__:
-    from .analysis_core import FIGURES_DIR, clean_runs, grouped
-else:
-    from analysis_core import FIGURES_DIR, clean_runs, grouped
+from analysis_core import FIGURES_DIR, clean_runs, grouped
+from utils import is_proven_or_best_observed
 
 SAT = ('SAT', 'POP', 'POHP')
 BACKENDS = (*SAT, 'Gurobi_ILP', 'CPLEX_MIP', 'CPLEX_CP')
+COMPARISON_METHODS = ('Incremental', 'Repeated', 'Binary')
 GRAPH_GROUP_ORDER = ('100_or_less', '250', '500', '750', '1000', 'dense')
 FIGURE_DPI = 160
 
@@ -307,7 +306,7 @@ def select(
     key,
     cats,
     part,
-    predicate=lambda row: True,
+    predicate=None,
     metric=None,
     extra=None,
     require_common=True,
@@ -319,17 +318,16 @@ def select(
     eligible_rows = [
         row for row in runs
         if row[key] in cats
-        and predicate(row)
+        and (predicate is None or predicate(row))
         and row['source'] in clean_sources
         and not (metric and row.get(metric) is None)
     ]
 
-    if extra:
-        def grouping_key(row):
-            return stratum(row, part), row.get(extra)
-    else:
-        def grouping_key(row):
-            return stratum(row, part)
+    def grouping_key(row):
+        row_stratum = stratum(row, part)
+        if extra:
+            return row_stratum, row.get(extra)
+        return row_stratum
 
     if require_common:
         return common(eligible_rows, key, cats, grouping_key)
@@ -343,7 +341,7 @@ def paired(rows, key, cats, value, name, title, part):
     drawn_graphs = 0
     plt.figure(figsize=(9, 5))
 
-    for case, case_rows in sorted(
+    for _, case_rows in sorted(
         cases.items(),
         key=lambda item: str(item[0]),
     ):
@@ -409,18 +407,13 @@ def performance_profile(
     for case_rows in cases.values():
         usable_rows = []
         for row in case_rows:
-            is_proven = row['proof'] == 'optimal'
-            is_best_observed = (
-                best_sources is not None
-                and row['source'] in best_sources
-            )
             has_positive_runtime = (
                 row['total_time'] is not None
                 and row['total_time'] > 0
             )
 
             if (
-                (is_proven or is_best_observed)
+                is_proven_or_best_observed(row, best_sources)
                 and has_positive_runtime
             ):
                 usable_rows.append(row)

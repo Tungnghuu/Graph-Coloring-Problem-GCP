@@ -1,13 +1,7 @@
-if __package__:
-    from .reports_common import (
-        SAT, best_observed_sources, boxes, heat, paired, plt, save, select,
-    )
-else:
-    from reports_common import (
-        SAT, best_observed_sources, boxes, heat, paired, plt, save, select,
-    )
-
-METHODS = ('Incremental', 'Repeated', 'Binary')
+from reports_common import (
+    COMPARISON_METHODS as METHODS, SAT, best_observed_sources, boxes, heat,
+    is_proven_or_best_observed, paired, plt, save, select,
+)
 
 def part2a(runs, exploratory):
     for encoding in SAT:
@@ -25,18 +19,15 @@ def part2a(runs, exploratory):
         )
         best_sources = best_observed_sources(rows, 'p2a')
 
-        def is_included_for_runtime(row):
-            return (
-                row['encoding'] == encoding
-                and (row['proof'] == 'optimal' or row['source'] in best_sources)
-            )
-
         speed_rows = select(
             runs,
             'method',
             METHODS,
             'p2a',
-            is_included_for_runtime,
+            lambda row: (
+                row['encoding'] == encoding
+                and is_proven_or_best_observed(row, best_sources)
+            ),
             metric='total_time',
             exploratory=exploratory,
         )

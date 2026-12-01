@@ -4,15 +4,9 @@ import shutil
 PART1_METHOD = 'Repeated'
 EXPLORATORY = True
 
-if __package__:
-    from . import analysis_core as core
-    from . import export_latex_tables
-    def _load(name):
-        return importlib.import_module('.' + name, __package__)
-else:
-    import analysis_core as core
-    import export_latex_tables
-    _load = importlib.import_module
+import analysis_core as core
+import export_latex_tables
+_load = importlib.import_module
 
 preprocessing = _load('01_preprocess')
 part1 = _load('02_part1_encodings').part1
