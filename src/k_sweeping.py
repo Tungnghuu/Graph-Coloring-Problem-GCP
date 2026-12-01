@@ -6,12 +6,16 @@ from src.encoding import POHPEncoding
 from src.utils.graph_io import read_col
 
 DATA_DIR = PROJECT_DIR / "data"
-RESULTS_DIR = PROJECT_DIR / "results" / "exp"
+RESULTS_DIR = PROJECT_DIR / "results" / "ksweep"
 TIME_LIMIT = 30
 
 SELECTED_GRAPHS = {
+    "100_or_less": "david.col",
+    "250": "anna.col",
+    "500": "DSJC500_1.col",
     "750": "homer.col",
     "1000": "inithx_i_1.col",
+    "dense": "flat300_20_0.col",
 }
 
 def main():

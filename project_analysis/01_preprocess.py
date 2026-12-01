@@ -6,17 +6,10 @@ from collections import defaultdict
 
 HARD_LIMIT = 120
 
-if __package__:
-    from .analysis_core import (
-        ATTEMPT_FIELDS, ENCODINGS, FIELDS, METHODS, PROJECT,
-        flag, grouped, integer, number, read_csv, write_csv,
-    )
-else:
-    from analysis_core import (
-        ATTEMPT_FIELDS, ENCODINGS, FIELDS, METHODS, PROJECT,
-        flag, grouped, integer, number, read_csv, write_csv,
-    )
-
+from analysis_core import (
+    ATTEMPT_FIELDS, ENCODINGS, FIELDS, METHODS, PROJECT, flag, grouped,
+    integer, number, read_csv, write_csv,
+)
 
 def apply_hard_limit(attempts):
     for index, attempt in enumerate(attempts):
@@ -42,7 +35,6 @@ def apply_hard_limit(attempts):
         )
         return attempts[:index + 1]
     return attempts
-
 
 _LOWER_BOUNDS = {}
 
@@ -112,7 +104,6 @@ def identity(path,rows):
 
     return graph_name, method, encoding, backend
 
-
 def measured_sum(rows,key):
     values = [row.get(key) for row in rows]
     if not values:
@@ -120,7 +111,6 @@ def measured_sum(rows,key):
     if any(value is None for value in values):
         return None
     return sum(values)
-
 
 def summarize(attempts, meta=None):
     if meta is None:
@@ -288,7 +278,6 @@ def summarize(attempts, meta=None):
         'first_k': first_attempt.get('k'),
         'quality': ';'.join(quality_notices),
     }
-
 
 def preprocess(sources, data, output_directory):
     graph_index = dataset_index(data)
@@ -615,7 +604,7 @@ def preprocess(sources, data, output_directory):
             row['config_id'],
         ),
     )
-    for group_key, matching_runs in configuration_groups.items():
+    for matching_runs in configuration_groups.values():
         if len(matching_runs) <= 1:
             continue
 

@@ -1,17 +1,9 @@
-if __package__:
-    from .analysis_core import grouped
-    from .reports_common import (
-        BACKENDS, SAT, best_observed_sources, boxes, comparative_outcome, heat,
-        no_data, performance_profile, plt, save, select,
-    )
-else:
-    from analysis_core import grouped
-    from reports_common import (
-        BACKENDS, SAT, best_observed_sources, boxes, comparative_outcome, heat,
-        no_data, performance_profile, plt, save, select,
-    )
-
-METHODS = ('Incremental', 'Repeated', 'Binary')
+from analysis_core import grouped
+from reports_common import (
+    BACKENDS, COMPARISON_METHODS as METHODS, SAT, best_observed_sources,
+    boxes, comparative_outcome, heat, is_proven_or_best_observed, no_data,
+    performance_profile, plt, save, select,
+)
 
 def part2b(runs, exploratory):
     for method in METHODS:
@@ -37,21 +29,15 @@ def part2b(runs, exploratory):
         )
         best_sources = best_observed_sources(rows)
 
-        def is_included_for_runtime(row):
-            is_requested_method = row['method'] == method
-            is_proven = row['proof'] == 'optimal'
-            is_best_observed = row['source'] in best_sources
-            return (
-                is_requested_method
-                and (is_proven or is_best_observed)
-            )
-
         speed_rows = select(
             runs,
             'encoding',
             categories,
             'p2b',
-            is_included_for_runtime,
+            lambda row: (
+                row['method'] == method
+                and is_proven_or_best_observed(row, best_sources)
+            ),
             metric='total_time',
             exploratory=exploratory,
             require_common=not keep_unmatched_graphs,

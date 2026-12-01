@@ -1,9 +1,5 @@
-if __package__:
-    from .analysis_core import PROCESSED_DIR, grouped, number, read_csv
-    from .reports_common import graph_id_sort_key, no_data, plt, save
-else:
-    from analysis_core import PROCESSED_DIR, grouped, number, read_csv
-    from reports_common import graph_id_sort_key, no_data, plt, save
+from analysis_core import PROCESSED_DIR, grouped, number, read_csv
+from reports_common import graph_id_sort_key, no_data, plt, save
 
 def part3():
     sweep_rows = read_csv(PROCESSED_DIR / 'k_sweep.csv')

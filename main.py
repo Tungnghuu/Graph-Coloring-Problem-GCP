@@ -1,5 +1,4 @@
 from pathlib import Path
-
 from src.benchmark.single_benchmark import run_benchmark
 from src.encoding import POHPEncoding, POPEncoding, SATEncoding
 from src.utils.graph_io import read_col
@@ -16,22 +15,18 @@ ENCODINGS = {
 COLOR_COUNT = 15
 TIME_LIMIT = 5
 
-def main():
-    # Load the graph once so each encoding uses the same input.
-    graph = read_col(str(GRAPH_PATH))
+# Load the graph once so each encoding uses the same input.
+graph = read_col(str(GRAPH_PATH))
 
-    # Run and print the measurements for each encoding.
-    for name, encoding_type in ENCODINGS.items():
-        result = run_benchmark(
-            encoding_type(),
-            graph,
-            COLOR_COUNT,
-            time_limit=TIME_LIMIT,
-        )
-        print(name)
-        for metric, value in result.items():
-            print(f"{metric}: {value}")
-        print()
-
-if __name__ == "__main__":
-    main()
+# Run and print the measurements for each encoding.
+for name, encoding_type in ENCODINGS.items():
+    result = run_benchmark(
+        encoding_type(),
+        graph,
+        COLOR_COUNT,
+        time_limit=TIME_LIMIT,
+    )
+    print(name)
+    for metric, value in result.items():
+        print(f"{metric}: {value}")
+    print()

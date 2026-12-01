@@ -1,4 +1,3 @@
-"""Attempt CSV plus an atomic run manifest. Legacy columns remain readable."""
 import csv
 import hashlib
 import json

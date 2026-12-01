@@ -1,9 +1,6 @@
-if __package__:
-    from .analysis_core import LATEX_DIR, clean_runs, load_runs, median, pool_exploratory
-    from .reports_common import GRAPH_GROUP_ORDER, SAT, best_observed_sources, common, stratum
-else:
-    from analysis_core import LATEX_DIR, clean_runs, load_runs, median, pool_exploratory
-    from reports_common import GRAPH_GROUP_ORDER, SAT, best_observed_sources, common, stratum
+from analysis_core import LATEX_DIR, clean_runs, load_runs, median, pool_exploratory
+from reports_common import GRAPH_GROUP_ORDER, SAT, best_observed_sources, common, stratum
+from utils import is_proven_or_best_observed
 
 OUTPUT = LATEX_DIR
 METHOD = 'Repeated'
@@ -44,7 +41,7 @@ def runtime_table(rows):
     best_sources = best_observed_sources(rows, 'p1')
     timed = [
         row for row in rows
-        if (row['proof'] == 'optimal' or row['source'] in best_sources)
+        if is_proven_or_best_observed(row, best_sources)
         and row['total_time'] is not None
     ]
     medians = {}
