@@ -1,14 +1,14 @@
 % Requires \usepackage{longtable}
 \small
 \begin{longtable}{llrrl}
-\caption{Best valid upper bound, lower bound, and proof status per graph and encoding. Lower bound = clique bound used by the benchmark (recomputed for runs without a manifest), raised by any UNSAT result.}\label{tab:bounds-proof}\\
+\caption{Best valid upper bound, lower bound, and proof status per graph and encoding. Lower bound = clique bound computed before solving, raised by any UNSAT result.}\label{tab:bounds-proof}\\
 \hline
-Graph & Encoding & Best UB & Recorded LB & Proof status \\
+Graph & Encoding & Best UB & LB & Proof status \\
 \hline
 \endfirsthead
 \multicolumn{5}{c}{\tablename\ \thetable\ (continued)}\\
 \hline
-Graph & Encoding & Best UB & Recorded LB & Proof status \\
+Graph & Encoding & Best UB & LB & Proof status \\
 \hline
 \endhead
 \hline
@@ -206,7 +206,7 @@ DSJC125\_9 & SAT & 48 & 32 & Feasible, not proven optimal \\
 DSJC125\_9 & POP & 47 & 32 & Feasible, not proven optimal \\
 DSJC125\_9 & POHP & 48 & 32 & Feasible, not proven optimal \\
 DSJC250\_5 & SAT & 38 & 11 & Feasible, not proven optimal \\
-DSJC250\_5 & POP & 34 & 11 & Feasible, not proven optimal \\
+DSJC250\_5 & POP & 36 & 11 & Feasible, not proven optimal \\
 DSJC250\_5 & POHP & 36 & 11 & Feasible, not proven optimal \\
 DSJC500\_5 & SAT & 69 & 12 & Feasible, not proven optimal \\
 DSJC500\_5 & POP & 63 & 12 & Feasible, not proven optimal \\

@@ -4,36 +4,44 @@ import hashlib
 import json
 from collections import defaultdict
 
+HARD_LIMIT = 120
+
 if __package__:
     from .analysis_core import (
-        ATTEMPT_FIELDS,
-        ENCODINGS,
-        FIELDS,
-        METHODS,
-        PROJECT,
-        ROOT,
-        flag,
-        grouped,
-        integer,
-        number,
-        read_csv,
-        write_csv,
+        ATTEMPT_FIELDS, ENCODINGS, FIELDS, METHODS, PROJECT,
+        flag, grouped, integer, number, read_csv, write_csv,
     )
 else:
     from analysis_core import (
-        ATTEMPT_FIELDS,
-        ENCODINGS,
-        FIELDS,
-        METHODS,
-        PROJECT,
-        ROOT,
-        flag,
-        grouped,
-        integer,
-        number,
-        read_csv,
-        write_csv,
+        ATTEMPT_FIELDS, ENCODINGS, FIELDS, METHODS, PROJECT,
+        flag, grouped, integer, number, read_csv, write_csv,
     )
+
+
+def apply_hard_limit(attempts):
+    for index, attempt in enumerate(attempts):
+        setup = attempt.get('setup_time') or 0
+        solve = attempt.get('solving_time') or 0
+        if setup + solve <= HARD_LIMIT:
+            continue
+        earlier_colorings = [
+            earlier['k'] for earlier in attempts[:index]
+            if earlier['status'] == 'SAT' and earlier.get('valid_coloring') is True
+        ]
+        capped_solve = max(HARD_LIMIT - setup, 0)
+        if attempt.get('total_time') is not None:
+            attempt['total_time'] = attempt['total_time'] - solve + capped_solve
+        attempt.update(
+            status='TIMEOUT',
+            solving_time=capped_solve,
+            timed_out=True,
+            timeout_phase='solving',
+            valid_coloring=False,
+            backend_status='hard_limit',
+            best_k=min(earlier_colorings) if earlier_colorings else None,
+        )
+        return attempts[:index + 1]
+    return attempts
 
 
 _LOWER_BOUNDS = {}
@@ -71,7 +79,6 @@ def dataset_index(data):
             continue
 
     return graph_index
-
 
 def identity(path,rows):
     file_name = path.stem.removesuffix('_res')
@@ -283,16 +290,12 @@ def summarize(attempts, meta=None):
     }
 
 
-def preprocess(sources, data, out, expected=None):
-    output_directory = out
+def preprocess(sources, data, output_directory):
     graph_index = dataset_index(data)
 
     runs = []
-    attempts = []
     issues = []
     sweeps = []
-    configurations = []
-    inventory = []
 
     result_paths = set()
     for source_directory in sources:
@@ -430,25 +433,6 @@ def preprocess(sources, data, out, expected=None):
             'metadata_verified': metadata_is_verified,
         }
 
-        if is_k_sweep:
-            schema_name = 'k_sweep'
-        elif metadata:
-            schema_name = 'v2'
-        else:
-            schema_name = 'legacy'
-
-        inventory.append({
-            'source': source_name,
-            'schema': schema_name,
-            'rows': len(file_rows),
-            'graph_id': graph_id,
-        })
-        configurations.append({
-            'source': source_name,
-            'verified': metadata_is_verified,
-            'metadata': json.dumps(metadata, sort_keys=True),
-        })
-
         if len(graph_matches) != 1:
             issues.append({
                 'source': source_name,
@@ -564,6 +548,9 @@ def preprocess(sources, data, out, expected=None):
                 })
             continue
 
+        parsed_row_count = len(parsed_attempts)
+        parsed_attempts = apply_hard_limit(parsed_attempts)
+
         summary_metadata = metadata
         if 'initial_lb' not in metadata and len(graph_matches) == 1:
             summary_metadata = dict(
@@ -594,7 +581,7 @@ def preprocess(sources, data, out, expected=None):
         elif not parsed_attempts:
             run_summary['completion'] = 'Error'
 
-        if len(parsed_attempts) != len(file_rows):
+        if parsed_row_count != len(file_rows):
             run_summary['quality'] += ';invalid_rows'
 
         if len(graph_matches) != 1:
@@ -617,7 +604,6 @@ def preprocess(sources, data, out, expected=None):
             run_summary['quality'] += ';invalid_coloring'
 
         runs.append(dict(base_record, **run_summary))
-        attempts.extend(parsed_attempts)
 
     configuration_groups = grouped(
         runs,
@@ -635,184 +621,8 @@ def preprocess(sources, data, out, expected=None):
 
         for run in matching_runs:
             run['quality'] += ';repeated_configuration'
-            issues.append({
-                'source': run['source'],
-                'issue': 'repeated_configuration',
-                'detail': str(group_key),
-            })
-
-    if expected:
-        expected_rows = read_csv(expected)
-        for expected_row in expected_rows:
-            already_present = False
-
-            for run in runs:
-                fields_match = all(
-                    str(run.get(field, '')) == str(value)
-                    for field, value in expected_row.items()
-                    if value and field in FIELDS
-                )
-                if fields_match:
-                    already_present = True
-                    break
-
-            if already_present:
-                continue
-
-            missing_run = {
-                field: None
-                for field in FIELDS
-            }
-            missing_run.update(
-                expected_row,
-                source='',
-                completion='Missing',
-                proof='unknown',
-                timeout=False,
-                metadata_verified=False,
-                quality='',
-                attempts=0,
-            )
-            runs.append(missing_run)
 
     write_csv(output_directory / 'summary_runs.csv', runs, FIELDS)
-    write_csv(
-        output_directory / 'attempts.csv',
-        attempts,
-        ATTEMPT_FIELDS,
-    )
-    write_csv(
-        output_directory / 'k_sweep.csv',
-        sweeps,
-        ATTEMPT_FIELDS,
-    )
-    write_csv(
-        output_directory / 'data_quality.csv',
-        issues,
-        ['source', 'issue', 'detail'],
-    )
-    write_csv(
-        output_directory / 'inventory.csv',
-        inventory,
-        ['source', 'schema', 'rows', 'graph_id'],
-    )
-    write_csv(
-        output_directory / 'configurations.csv',
-        configurations,
-        ['source', 'verified', 'metadata'],
-    )
+    write_csv(output_directory / 'k_sweep.csv', sweeps, ATTEMPT_FIELDS)
 
-    coverage_groups = grouped(
-        runs,
-        lambda row: (
-            row.get('method') or '',
-            row.get('encoding') or '',
-            row.get('group') or '',
-        ),
-    )
-    coverage = []
-    completion_states = (
-        'Completed',
-        'Partial',
-        'Timeout',
-        'Missing',
-        'Error',
-    )
-    for group_key, matching_runs in sorted(coverage_groups.items()):
-        group_values = dict(
-            zip(('method', 'encoding', 'group'), group_key)
-        )
-        for completion_state in completion_states:
-            group_values[completion_state] = sum(
-                run['completion'] == completion_state
-                for run in matching_runs
-            )
-        coverage.append(group_values)
-
-    write_csv(
-        output_directory / 'coverage.csv',
-        coverage,
-        [
-            'method',
-            'encoding',
-            'group',
-            'Completed',
-            'Partial',
-            'Timeout',
-            'Missing',
-            'Error',
-        ],
-    )
-
-    reruns = []
-    for run in runs:
-        reasons = []
-
-        if not run['metadata_verified']:
-            reasons.append(
-                'unverified historical configuration/timing/bounds'
-            )
-        if run['encoding'] == 'POP' and not run['metadata_verified']:
-            reasons.append(
-                'legacy POP implementation not certified as partial order'
-            )
-        if run['completion'] in ('Missing', 'Error', 'Partial'):
-            reasons.append(run['completion'])
-        if run['quality']:
-            reasons.append(run['quality'])
-
-        if reasons:
-            reruns.append({
-                'source': run['source'],
-                'graph_id': run['graph_id'],
-                'method': run['method'],
-                'encoding': run['encoding'],
-                'reason': '; '.join(reasons),
-            })
-
-    write_csv(
-        output_directory / 'rerun_needed.csv',
-        reruns,
-        ['source', 'graph_id', 'method', 'encoding', 'reason'],
-    )
-
-    return runs, attempts, issues
-
-
-def main():
-    import argparse
-
-    parser = argparse.ArgumentParser(
-        description='Normalize experiment CSV files.'
-    )
-    parser.add_argument(
-        '--source',
-        type=Path,
-        action='append',
-        help='Input directory; repeat for multiple sources.',
-    )
-    parser.add_argument(
-        '--data',
-        type=Path,
-        default=PROJECT / 'data',
-    )
-    parser.add_argument(
-        '--output',
-        type=Path,
-        default=ROOT / 'processed',
-    )
-    parser.add_argument('--expected', type=Path)
-    args = parser.parse_args()
-
-    input_sources = args.source or [PROJECT / 'results', ROOT / 'raw_results']
-    runs, attempts, issues = preprocess(
-        input_sources, args.data, args.output, args.expected
-    )
-    print(
-        f'Preprocessed {len(runs)} runs, {len(attempts)} attempts; '
-        f'{len(issues)} quality notices'
-    )
-
-
-if __name__ == '__main__':
-    main()
+    return runs

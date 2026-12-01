@@ -1,33 +1,12 @@
 if __package__:
-    from .reports_common import (
-        ROOT,
-        emit,
-        graph_id_sort_key,
-        grouped,
-        median,
-        no_data,
-        number,
-        plt,
-        read_csv,
-        save,
-    )
+    from .analysis_core import PROCESSED_DIR, grouped, number, read_csv
+    from .reports_common import graph_id_sort_key, no_data, plt, save
 else:
-    from reports_common import (
-        ROOT,
-        emit,
-        graph_id_sort_key,
-        grouped,
-        median,
-        no_data,
-        number,
-        plt,
-        read_csv,
-        save,
-    )
+    from analysis_core import PROCESSED_DIR, grouped, number, read_csv
+    from reports_common import graph_id_sort_key, no_data, plt, save
 
 def part3():
-    sweep_path = ROOT / 'processed' / 'k_sweep.csv'
-    sweep_rows = read_csv(sweep_path)
+    sweep_rows = read_csv(PROCESSED_DIR / 'k_sweep.csv')
 
     numeric_fields = (
         'k',
@@ -39,37 +18,10 @@ def part3():
         for field in numeric_fields:
             row[field] = number(row[field])
 
-    inventory_path = ROOT / 'processed' / 'inventory.csv'
-    inventory_rows = read_csv(inventory_path)
-    coverage_rows = []
-    for row in inventory_rows:
-        if row['schema'] != 'k_sweep':
-            continue
-
-        if int(row['rows']) == 0:
-            status = 'Missing'
-        else:
-            status = 'Recorded attempts; completion may be unknown'
-
-        coverage_rows.append([
-            row['source'],
-            row['graph_id'],
-            row['rows'],
-            status,
-        ])
-
-    emit(
-        'p3_coverage',
-        ['Source', 'Graph', 'Rows', 'Status'],
-        coverage_rows,
-        'Header-only sweep is Missing, not Timeout.',
-    )
-
     rows_by_graph = grouped(
         sweep_rows,
         lambda row: row['graph_id'],
     )
-    summary_rows = []
 
     for graph_id, graph_rows in sorted(
         rows_by_graph.items(),
@@ -128,7 +80,7 @@ def part3():
         plt.ylabel('Runtime per k (s)')
         plt.title(
             graph_id
-            + '; independent solves, historical configuration may be unknown'
+            + '; independent solves'
         )
         plt.legend()
 
@@ -137,37 +89,6 @@ def part3():
             + graph_id.replace('/', '_').replace('.col', '')
         )
         save(figure_name)
-
-        for status, marker in status_markers:
-            status_rows = [
-                row for row in rows_with_total_time
-                if row['status'] == status
-            ]
-            if not status_rows:
-                continue
-
-            peak_row = max(
-                status_rows,
-                key=lambda row: row['total_time'],
-            )
-            total_times = [
-                row['total_time']
-                for row in status_rows
-            ]
-            color_counts = [
-                row['k']
-                for row in status_rows
-            ]
-            summary_rows.append([
-                graph_id,
-                status,
-                len(status_rows),
-                min(color_counts),
-                max(color_counts),
-                median(total_times),
-                peak_row['k'],
-                peak_row['total_time'],
-            ])
 
     if not rows_by_graph:
         no_data('Runtime by k')
@@ -202,27 +123,3 @@ def part3():
         )
 
     save('p3_runtime_k')
-
-    summary_headers = [
-        'Graph',
-        'Status',
-        'Attempts',
-        'Min k',
-        'Max k',
-        'Median runtime',
-        'Peak k',
-        'Peak runtime',
-    ]
-    emit(
-        'p3_summary',
-        summary_headers,
-        summary_rows,
-        'Per-k observed runtime, not total Repeated search time. '
-        'Timeout values are censored.',
-    )
-
-def main():
-    part3()
-
-if __name__ == '__main__':
-    main()

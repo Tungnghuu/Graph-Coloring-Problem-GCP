@@ -6,6 +6,11 @@ import statistics
 
 ROOT = Path(__file__).resolve().parent
 PROJECT = ROOT.parent
+RESULT_DIRS = [PROJECT / 'results']
+DATA_DIR = PROJECT / 'data'
+PROCESSED_DIR = ROOT / 'processed'
+FIGURES_DIR = ROOT / 'outputs' / 'figures'
+LATEX_DIR = ROOT / 'outputs' 'tables'
 
 ENCODINGS = (
     'SAT',
@@ -85,9 +90,8 @@ def flag(value):
     }
     return known_values.get(text_value)
 
-def load_runs(out=ROOT / 'processed'):
-    output_directory = out
-    run_rows = read_csv(output_directory / 'summary_runs.csv')
+def load_runs(out=PROCESSED_DIR):
+    run_rows = read_csv(out / 'summary_runs.csv')
     numeric_fields = (
         'vertices', 'edges', 'attempts', 'solver_calls',
         'best_k', 'lower_bound', 'gap', 'encoding_time', 'setup_time',
@@ -155,23 +159,6 @@ def median(values):
         return None
     return statistics.median(present_values)
 
-def fmt(value):
-    if value is None or value == '':
-        return '--'
-    if isinstance(value, float):
-        return f'{value:.3g}'
-    return str(value)
-
-def table(name, headers, rows, caption, output=ROOT / 'outputs' / 'tables'):
-    output.mkdir(parents=True, exist_ok=True)
-
-    output_rows = [
-        dict(zip(headers, row))
-        for row in rows
-    ]
-    output_path = output / (name + '.csv')
-    write_csv(output_path, output_rows, headers)
-
 def grouped(rows, key):
     grouped_rows = defaultdict(list)
 
@@ -180,14 +167,3 @@ def grouped(rows, key):
         grouped_rows[group_key].append(row)
 
     return grouped_rows
-
-def preprocess(sources, data, out, expected=None):
-    import importlib
-
-    module_name = (
-        f'{__package__}.01_preprocess'
-        if __package__
-        else '01_preprocess'
-    )
-    preprocessing_module = importlib.import_module(module_name)
-    return preprocessing_module.preprocess(sources, data, out, expected)
